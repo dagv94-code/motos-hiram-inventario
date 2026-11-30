@@ -1,1 +1,1411 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>MOTOS HIRAM, C.A. | Conteo de Inventario QR</title>
 
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- HTML5 QR Code Scanner -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- SheetJS (Excel Export) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF + AutoTable (PDF Export) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+    #qr-reader video { border-radius: 0.75rem; object-fit: cover; }
+    #qr-reader__scan_region img { display: none !important; }
+    .pulse-live { animation: pulse-ring 1.8s infinite; }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- BARRA SUPERIOR -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 shadow-lg border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="bg-blue-600 p-2 rounded-xl shadow-inner">
+          <i data-lucide="qr-code" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">MOTOS HIRAM, C.A.</h1>
+          <p class="text-[11px] text-slate-400 font-medium mt-0.5">Control de Inventario de Repuestos</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-emerald-400 border border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-live"></span>
+          <span id="sync-label">En Vivo</span>
+        </span>
+        <button onclick="irInicio()" id="btn-home" class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Panel Sesión</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR PRINCIPAL -->
+  <main class="max-w-6xl mx-auto px-4 py-6 pb-24">
+
+    <!-- VISTA 1: PORTADA / CREAR O UNIRSE A SESIÓN -->
+    <section id="view-landing" class="max-w-xl mx-auto mt-4 space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 text-center">
+        <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-100">
+          <i data-lucide="clipboard-check" class="w-8 h-8"></i>
+        </div>
+        <h2 class="text-2xl font-extrabold text-slate-900">Auditoría Física de Repuestos</h2>
+        <p class="text-sm text-slate-500 mt-1.5">Conteo doble ciego simultáneo con limpieza automática de códigos QR, búsqueda manual y reporte de efectividad.</p>
+
+        <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button onclick="abrirModalClave()" class="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition">
+            <i data-lucide="plus-circle" class="w-5 h-5"></i>
+            Crear Nuevo Conteo
+          </button>
+          <button onclick="mostrarUnirseSesion()" class="w-full py-3.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition">
+            <i data-lucide="users" class="w-5 h-5"></i>
+            Unirse a Conteo Activo
+          </button>
+        </div>
+
+        <!-- Formulario Unirse -->
+        <div id="join-box" class="hidden mt-5 pt-5 border-t border-slate-200 text-left">
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Código de Sesión Activa</label>
+          <div class="flex gap-2">
+            <input type="text" id="input-session-code" placeholder="Ej: INV-4821" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 font-bold uppercase focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+            <button onclick="unirsePorCodigo()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition">Entrar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sesiones recientes guardadas -->
+      <div id="recent-sessions-card" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Sesiones Recientes en este Dispositivo</h3>
+        <div id="recent-sessions-list" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 2: PANEL DE CONTROL DE LA SESIÓN -->
+    <section id="view-dashboard" class="hidden space-y-6">
+      <!-- Encabezado Sesión -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-800 font-extrabold text-xs tracking-wide" id="dash-session-id">SESIÓN: ---</span>
+            <span class="text-xs text-slate-500 font-medium" id="dash-session-date">---</span>
+          </div>
+          <h2 class="text-xl font-extrabold text-slate-900 mt-1">Panel de Ejecución Simultánea</h2>
+          <p class="text-xs text-slate-500">Comparte el código de sesión con el segundo contador para trabajar en paralelo.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="copiarCodigoSesion()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="copy" class="w-4 h-4"></i> Copiar Código
+          </button>
+          <button onclick="abrirReporteEfectividad()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Efectividad C1 vs C2
+          </button>
+          <button onclick="exportarExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel
+          </button>
+          <button onclick="exportarPDF()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="file-text" class="w-4 h-4"></i> PDF Final
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas Conteo 1, Conteo 2 y Conteo 3 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- CONTEO 1 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="px-3 py-1 rounded-lg bg-blue-50 text-blue-700 font-extrabold text-xs">CONTEO 1</span>
+              <span id="c1-status-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Pendiente</span>
+            </div>
+            <p class="text-sm font-bold text-slate-800" id="c1-operator">Sin asignar</p>
+            <div class="mt-2 space-y-1 text-xs text-slate-500">
+              <p><strong class="text-slate-700">Inicio:</strong> <span id="c1-start">--:--</span></p>
+              <p><strong class="text-slate-700">Cierre:</strong> <span id="c1-end">--:--</span></p>
+              <p><strong class="text-slate-700">Duración:</strong> <span id="c1-duration">--</span></p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-center">
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Códigos</p>
+                <p class="text-lg font-extrabold text-slate-900" id="c1-total-codes">0</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Unidades</p>
+                <p class="text-lg font-extrabold text-blue-600" id="c1-total-units">0</p>
+              </div>
+            </div>
+          </div>
+          <button onclick="iniciarOEntrarConteo(1)" id="btn-enter-c1" class="mt-4 w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition">
+            Entrar a Conteo 1
+          </button>
+        </div>
+
+        <!-- CONTEO 2 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="px-3 py-1 rounded-lg bg-purple-50 text-purple-700 font-extrabold text-xs">CONTEO 2 (CIEGO)</span>
+              <span id="c2-status-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Pendiente</span>
+            </div>
+            <p class="text-sm font-bold text-slate-800" id="c2-operator">Sin asignar</p>
+            <div class="mt-2 space-y-1 text-xs text-slate-500">
+              <p><strong class="text-slate-700">Inicio:</strong> <span id="c2-start">--:--</span></p>
+              <p><strong class="text-slate-700">Cierre:</strong> <span id="c2-end">--:--</span></p>
+              <p><strong class="text-slate-700">Duración:</strong> <span id="c2-duration">--</span></p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-center">
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Códigos</p>
+                <p class="text-lg font-extrabold text-slate-900" id="c2-total-codes">0</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Unidades</p>
+                <p class="text-lg font-extrabold text-purple-600" id="c2-total-units">0</p>
+              </div>
+            </div>
+          </div>
+          <button onclick="iniciarOEntrarConteo(2)" id="btn-enter-c2" class="mt-4 w-full py-2.5 px-4 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-xl transition">
+            Entrar a Conteo 2
+          </button>
+        </div>
+
+        <!-- CONTEO 3 (DESEMPATE) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <span class="px-3 py-1 rounded-lg bg-rose-50 text-rose-700 font-extrabold text-xs">CONTEO 3 (FINAL)</span>
+              <span id="c3-status-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">Bloqueado</span>
+            </div>
+            <p class="text-sm font-bold text-slate-800" id="c3-operator">Auditor / Gerencia</p>
+            <div class="mt-2 space-y-1 text-xs text-slate-500">
+              <p><strong class="text-slate-700">Inicio:</strong> <span id="c3-start">--:--</span></p>
+              <p><strong class="text-slate-700">Cierre:</strong> <span id="c3-end">--:--</span></p>
+              <p><strong class="text-slate-700">Diferencias:</strong> <span id="c3-diff-count" class="font-bold text-rose-600">0</span></p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-center">
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Total Códigos</p>
+                <p class="text-lg font-extrabold text-slate-900" id="c3-total-codes">0</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Saldo Final</p>
+                <p class="text-lg font-extrabold text-emerald-600" id="c3-total-units">0</p>
+              </div>
+            </div>
+          </div>
+          <button onclick="abrirConteo3()" id="btn-enter-c3" disabled class="mt-4 w-full py-2.5 px-4 bg-slate-300 text-slate-500 cursor-not-allowed font-bold text-sm rounded-xl transition">
+            Disponible al cerrar C1 y C2
+          </button>
+        </div>
+      </div>
+
+      <!-- TABLA CONSOLIDADA EN VIVO -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-slate-900">Consolidado General en Vivo</h3>
+            <p class="text-xs text-slate-500">Comparación automática entre Conteo 1, Conteo 2 y Saldo Definitivo.</p>
+          </div>
+          <input type="text" id="filter-consolidated" oninput="renderizarConsolidado()" placeholder="Filtrar código o descripción..." class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium w-full sm:w-64 focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                <th class="py-3 px-4">Código</th>
+                <th class="py-3 px-4">Descripción del Repuesto</th>
+                <th class="py-3 px-3 text-center">Conteo 1</th>
+                <th class="py-3 px-3 text-center">Conteo 2</th>
+                <th class="py-3 px-3 text-center">Conteo 3</th>
+                <th class="py-3 px-3 text-center">Definitivo</th>
+                <th class="py-3 px-4 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody id="consolidated-tbody" class="divide-y divide-slate-100 text-xs">
+              <tr><td colspan="7" class="py-8 text-center text-slate-400">Aún no hay repuestos contados en esta sesión.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: EJECUCIÓN DE CONTEO 1 O CONTEO 2 (ESCÁNER + BÚSQUEDA MANUAL) -->
+    <section id="view-counter" class="hidden space-y-5">
+      <!-- Cabecera del Contador -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="active-counter-badge" class="px-2.5 py-0.5 rounded-md bg-blue-600 text-white font-extrabold text-xs">CONTEO 1</span>
+            <span class="text-xs font-bold text-slate-500" id="active-counter-operator">Operador: ---</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            Inicio: <strong id="active-counter-start">--:--</strong> ·
+            Cierre: <strong id="active-counter-end">En curso</strong>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="bg-slate-100 px-3.5 py-2 rounded-xl text-center">
+            <p class="text-[10px] font-bold uppercase text-slate-500">Códigos</p>
+            <p class="text-base font-extrabold text-slate-900" id="active-counter-codes">0</p>
+          </div>
+          <div class="bg-blue-50 px-3.5 py-2 rounded-xl text-center border border-blue-100">
+            <p class="text-[10px] font-bold uppercase text-blue-600">Total Piezas</p>
+            <p class="text-base font-extrabold text-blue-700" id="active-counter-units">0</p>
+          </div>
+          <button onclick="cerrarConteoIndividual()" id="btn-close-individual" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition">
+            Cerrar Conteo
+          </button>
+        </div>
+      </div>
+
+      <!-- PANEL ESCÁNER QR + BÚSQUEDA MANUAL -->
+      <div id="scanner-controls-box" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Escáner QR -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+              <i data-lucide="camera" class="w-4 h-4 text-blue-600"></i> Escáner QR de Repuestos
+            </h3>
+            <button onclick="toggleCamara()" id="btn-toggle-cam" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition">
+              Activar Cámara
+            </button>
+          </div>
+
+          <div id="qr-reader" class="w-full overflow-hidden rounded-xl bg-slate-900 min-h-[180px] flex items-center justify-center text-slate-400 text-xs">
+            Pulsa "Activar Cámara" para escanear etiquetas QR
+          </div>
+
+          <!-- Entrada rápida con lector láser / pistola USB o prueba QR -->
+          <div class="mt-3">
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">Lectura directa (Pistola QR / Código crudo):</label>
+            <div class="flex gap-2">
+              <input type="text" id="raw-qr-input" placeholder="Ej: JR161206-1_AEGKQUMAAPRAAPE" onkeydown="if(event.key==='Enter') procesarCodigoEscaneado(this.value)" class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+              <button onclick="procesarCodigoEscaneado(document.getElementById('raw-qr-input').value)" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl">Leer</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Búsqueda Manual por Código o Palabras Clave -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+          <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2 mb-3">
+            <i data-lucide="search" class="w-4 h-4 text-emerald-600"></i> Búsqueda Manual (Código o Palabras Clave)
+          </h3>
+          <div class="relative">
+            <input type="text" id="manual-search-input" oninput="buscarManualmente(this.value)" placeholder="Escribe código o palabras clave (ej: NS200, BUJIA, BGO, CABLE)..." class="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+          </div>
+
+          <div id="manual-search-results" class="mt-3 flex-1 max-h-[235px] overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+            <p class="p-4 text-xs text-slate-400 text-center">Escribe para filtrar los 83+ repuestos del catálogo...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Listado de productos contados por este operador -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="font-extrabold text-sm text-slate-900">Repuestos Registrados en este Conteo</h3>
+          <span class="text-xs font-bold text-slate-500" id="my-list-summary">0 códigos</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                <th class="py-2.5 px-4">Código Limpio</th>
+                <th class="py-2.5 px-4">Descripción</th>
+                <th class="py-2.5 px-4 text-center">Cant. Contada</th>
+                <th class="py-2.5 px-4 text-right">Hora</th>
+              </tr>
+            </thead>
+            <tbody id="my-counter-tbody" class="divide-y divide-slate-100 text-xs">
+              <tr><td colspan="4" class="py-6 text-center text-slate-400">Escanea o busca un repuesto para iniciar.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 4: CONTEO 3 (DESEMPATE SIN ESCANEO) -->
+    <section id="view-counter3" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-md bg-rose-600 text-white font-extrabold text-xs">CONTEO 3 · RESOLUCIÓN DE DIFERENCIAS</span>
+          <h2 class="text-lg font-extrabold text-slate-900 mt-1">Verificación Final sin Escaneo</h2>
+          <p class="text-xs text-slate-500">Ingresa la cantidad física definitiva en los ítems con diferencia. Al cerrar Conteo 3 se bloquea la auditoría.</p>
+        </div>
+        <button onclick="cerrarConteo3()" id="btn-close-c3" class="px-5 py-3 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs rounded-xl shadow-md transition">
+          Cerrar Conteo 3 y Finalizar
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                <th class="py-3 px-4">Código</th>
+                <th class="py-3 px-4">Descripción del Repuesto</th>
+                <th class="py-3 px-3 text-center">Conteo 1</th>
+                <th class="py-3 px-3 text-center">Conteo 2</th>
+                <th class="py-3 px-4 text-center bg-rose-50 text-rose-700">Conteo 3 (Definitivo)</th>
+              </tr>
+            </thead>
+            <tbody id="c3-tbody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 5: REPORTE DE EFECTIVIDAD C1 VS C2 -->
+    <section id="view-effectiveness" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 font-extrabold text-xs">INDICADORES DE AUDITORÍA</span>
+          <h2 class="text-xl font-extrabold text-slate-900 mt-1">Reporte de Efectividad: Conteo 1 vs Conteo 2</h2>
+          <p class="text-xs text-slate-500" id="eff-subtitle">Comparación de exactitud y velocidad por operador.</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportarEfectividadExcel()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel Efectividad
+          </button>
+          <button onclick="exportarEfectividadPDF()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-4 h-4"></i> PDF Efectividad
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-bold text-slate-400 uppercase">Efectividad Global</p>
+          <p class="text-3xl font-extrabold text-emerald-600 mt-1" id="kpi-global-eff">0%</p>
+          <p class="text-[11px] text-slate-500 mt-1" id="kpi-global-detail">0 de 0 códigos sin diferencia</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-bold text-slate-400 uppercase">Efectividad Conteo 1</p>
+          <p class="text-3xl font-extrabold text-blue-600 mt-1" id="kpi-c1-eff">0%</p>
+          <p class="text-[11px] text-slate-500 mt-1" id="kpi-c1-speed">Velocidad: 0 cód/min</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-bold text-slate-400 uppercase">Efectividad Conteo 2</p>
+          <p class="text-3xl font-extrabold text-purple-600 mt-1" id="kpi-c2-eff">0%</p>
+          <p class="text-[11px] text-slate-500 mt-1" id="kpi-c2-speed">Velocidad: 0 cód/min</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-bold text-slate-400 uppercase">Ítems a Conteo 3</p>
+          <p class="text-3xl font-extrabold text-rose-600 mt-1" id="kpi-diff-items">0</p>
+          <p class="text-[11px] text-slate-500 mt-1">Discrepancias detectadas</p>
+        </div>
+      </div>
+
+      <!-- Detalle por ítem -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500">
+                <th class="py-3 px-4">Código</th>
+                <th class="py-3 px-4">Descripción</th>
+                <th class="py-3 px-3 text-center">C1</th>
+                <th class="py-3 px-3 text-center">C2</th>
+                <th class="py-3 px-3 text-center">Final</th>
+                <th class="py-3 px-3 text-center">Acierto C1</th>
+                <th class="py-3 px-3 text-center">Acierto C2</th>
+              </tr>
+            </thead>
+            <tbody id="eff-tbody" class="divide-y divide-slate-100 text-xs"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CLAVE DE CREACIÓN -->
+  <div id="modal-password" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <h3 class="text-lg font-extrabold text-slate-900">Autorización Requerida</h3>
+      <p class="text-xs text-slate-500 mt-1">Ingresa la clave de gerencia para habilitar una nueva sesión de conteo simultáneo.</p>
+      <input type="password" id="input-create-password" placeholder="Clave de acceso" onkeydown="if(event.key==='Enter') confirmarCrearSesion()" class="mt-4 w-full px-4 py-2.5 rounded-xl border border-slate-300 font-bold focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+      <p id="password-error" class="hidden text-xs text-rose-600 font-bold mt-1.5">Clave incorrecta. Intenta de nuevo.</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="cerrarModal('modal-password')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onclick="confirmarCrearSesion()" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Crear Sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NOMBRE Y APELLIDO DEL CONTADOR -->
+  <div id="modal-operator" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <span id="modal-op-badge" class="px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-xs font-extrabold">CONTEO 1</span>
+      <h3 class="text-lg font-extrabold text-slate-900 mt-2">Identificación del Contador</h3>
+      <p class="text-xs text-slate-500 mt-1">Al confirmar se registrará automáticamente la hora exacta de inicio.</p>
+      <input type="text" id="input-operator-name" placeholder="Nombre y Apellido" onkeydown="if(event.key==='Enter') guardarOperadorYEntrar()" class="mt-4 w-full px-4 py-2.5 rounded-xl border border-slate-300 font-semibold focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="cerrarModal('modal-operator')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onclick="guardarOperadorYEntrar()" class="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">Iniciar Conteo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: INGRESO DE CANTIDAD (CON VALIDACIÓN CIEGA) -->
+  <div id="modal-quantity" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-mono font-extrabold text-xs" id="qty-modal-code">---</span>
+        <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Catálogo Verificado</span>
+      </div>
+      <h3 class="text-base font-extrabold text-slate-900 mt-3 leading-snug" id="qty-modal-desc">---</h3>
+
+      <!-- Alerta de reconteo ciego (sin revelar número del otro contador) -->
+      <div id="blind-recount-alert" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <span><strong>Por favor vuelva a contar:</strong> La cantidad ingresada no coincide con el registro previo del almacén. Confirme nuevamente la cantidad física.</span>
+      </div>
+
+      <div class="mt-4">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Cantidad Física Contada</label>
+        <input type="number" id="input-item-qty" min="0" step="1" placeholder="0" onkeydown="if(event.key==='Enter') confirmarCantidad()" class="w-full px-4 py-3 rounded-xl border-2 border-blue-600 text-2xl font-extrabold text-center text-slate-900 focus:outline-none" />
+      </div>
+
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="cerrarModal('modal-quantity')" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onclick="confirmarCantidad()" class="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-md">Guardar Cantidad</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PRODUCTO NO EXISTE (DOBLE ESCANEO + CREACIÓN EN VIVO) -->
+  <div id="modal-unknown" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="w-12 h-12 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center mb-3">
+        <i data-lucide="scan-line" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-lg font-extrabold text-slate-900" id="unknown-title">Código no encontrado en catálogo</h3>
+      <p class="text-xs text-slate-600 mt-1" id="unknown-msg">Vuelve a escanear el repuesto para asegurarte de que realmente no existe.</p>
+      <p class="mt-2 px-3 py-1.5 bg-slate-100 rounded-lg font-mono text-xs font-bold text-slate-800" id="unknown-code-display">---</p>
+
+      <!-- Paso 2: Pregunta Sí / No -->
+      <div id="unknown-confirm-step" class="hidden mt-4 pt-4 border-t border-slate-200">
+        <p class="text-sm font-bold text-slate-800 mb-3">El código persiste sin aparecer. ¿Desea crear este producto en el catálogo?</p>
+        <div class="flex gap-2">
+          <button onclick="mostrarFormularioNuevoProducto()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl">Sí, crear producto</button>
+          <button onclick="cerrarModal('modal-unknown')" class="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">No, descartar</button>
+        </div>
+      </div>
+
+      <!-- Paso 3: Formulario Creación -->
+      <div id="unknown-create-form" class="hidden mt-4 pt-4 border-t border-slate-200 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Descripción del Repuesto</label>
+          <input type="text" id="new-prod-desc" placeholder="Ej: PASTILLA DE FRENO PULSAR NS200" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold uppercase focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Cantidad Contada</label>
+          <input type="number" id="new-prod-qty" min="0" placeholder="0" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-extrabold focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="cerrarModal('modal-unknown')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600">Cancelar</button>
+          <button onclick="guardarProductoNuevo()" class="px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white">Crear y Registrar</button>
+        </div>
+      </div>
+
+      <div id="unknown-rescan-footer" class="mt-5 flex justify-end">
+        <button onclick="cerrarModal('modal-unknown')" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white">Entendido, volver a escanear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIREBASE SDK + LÓGICA COMPLETA -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CONFIGURACIÓN DE FIREBASE (MOTOS HIRAM INVENTARIO)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyBWmgirtEeFoIxqfXMALae5Q_bx1ExCnHU",
+      authDomain: "motos-hiram-inventario.firebaseapp.com",
+      projectId: "motos-hiram-inventario",
+      storageBucket: "motos-hiram-inventario.firebasestorage.app",
+      messagingSenderId: "305201249503",
+      appId: "1:305201249503:web:acf92a9d1fe50f2e5cfd6a"
+    };
+
+    let db = null;
+    let useFirebase = false;
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      useFirebase = true;
+    } catch (e) {
+      console.warn("Firebase no configurado, usando almacenamiento local:", e);
+      document.getElementById("sync-label").textContent = "Modo Local";
+    }
+
+    // =========================================================================
+    // 2. CATÁLOGO BASE DE 83 REPUESTOS (MOTOS HIRAM, C.A.)
+    // =========================================================================
+    const BASE_CATALOG = {
+      "BGO10W50-1LT2W": "ACEITE BGO 10W50 1 LT PARA 2W",
+      "BGO20W50-1LT2W": "ACEITE BGO MINERAL 20W50 1 LT PARA 2W",
+      "BGO20W50-1.2LT2W": "ACEITE BGO MINERAL 20W50 1.2 LT PARA 2W",
+      "BGO20W50-S-1.2LT2W": "ACEITE BGO SINTETICO 20W50 1.2 LT 2W",
+      "BGO20W50-S-1LT2W": "ACEITE BGO SINTETICO 20W50 1LT 2W",
+      "56JR5VY9": "AGARRADERA PASAJERO DERECHA PULSAR N250 / N160 (56JR5VY9)",
+      "JL401002": "STOP TRASERO COMPLETO PULSAR NS200 / NS160 / NS125 UG / NS400Z (JL401002)",
+      "DJ191056": "BOMBA DE FRENO DELANTERO PULSAR NS200 / PULSAR 150 / NEON150 / PULSAR 180 / PULSAR 220 / PULSAR 135LS / BOXER BM150 DISCO (DJ191056)",
+      "JL131994": "BOMBA DE FRENO DELANTERO PULSAR NS200 UG / NS200 FI / NS160 UG / NS160 FI (JL131994)",
+      "JF131807": "BOMBA DE FRENO DELANTERO COMPLETA PULSAR N250 / N160 / NS160 / NS150 / AS150 (JF131807)",
+      "JL131990": "BOMBA DE FRENO TRASERO PULSAR NS200 UG / NS200 FI / NS160 UG / NS160 FI (JL131990)",
+      "JL351218": "BUJÍA CENTRAL PULSAR NS200 / AS200 / RS200 / N250 / NS400Z / DOMINAR400 / DOMINAR250 / QUTE (JL351218)",
+      "DD111018": "BUJÍA PRZ9HC BOXER BM150 / CT100 / PULSAR 150 / NEON150 / DISCOVER125 (DD111018)",
+      "DK111028": "BUJÍA LATERAL RG6HCC PULSAR NS200 / AS200 / RS200 / N160 / N250 / DOMINAR400 / DOMINAR250 (DK111028)",
+      "JR161210": "CABLE VELOCÍMETRO PULSAR N250 / N160 (JR161210)",
+      "PF161212": "CABLE CLUTCH BOXER BM150 / BOXER BM150UG (PF161212)",
+      "JL161200": "CABLE CLUTCH PULSAR NS200 / AS200 (JL161200)",
+      "PF161217": "CABLE ACELERADOR BOXER BM150 / BOXER BM150UG (PF161217)",
+      "DH201079": "SENSOR VELOCIDAD CON CABLE PULSAR 150 / NEON150 / NS200 / AS200 / NS160 / NS125 (DH201079)",
+      "DT401002": "DIRECCIONAL DELANTERA IZQUIERDA PULSAR N250 / RS200 / DOMINAR400 / DOMINAR250 (DT401002)",
+      "PF401001": "DIRECCIONAL DELANTERA IZQUIERDA CON BOMBILLO BOXER BM150 / BOXER BM150UG (PF401001)",
+      "DJ201207": "DIRECCIONAL DELANTERA DERECHA / TRASERA IZQUIERDA PULSAR 150 / NEON150 / DISCOVER125 / PLATINO125 (DJ201207)",
+      "DT401003": "DIRECCIONAL DELANTERA DERECHA PULSAR N250 / RS200 / DOMINAR400 / DOMINAR250 (DT401003)",
+      "DJ201206": "DIRECCIONAL DELANTERA DERECHA CON BOMBILLO BOXER BM150 / NEON150 / CT100 (DJ201206)",
+      "PF401002": "DIRECCIONAL DELANTERA DERECHA CON BOMBILLO BOXER BM150 / BOXER BM150UG (PF401002)",
+      "JY401024": "DIRECCIONAL TRASERA IZQUIERDA PULSAR N250 / RS200 / DOMINAR400 / DOMINAR250 (JY401024)",
+      "PF401003": "DIRECCIONAL TRASERA IZQUIERDA CON BOMBILLO BOXER BM150 / BOXER BM150UG (PF401003)",
+      "PF401004": "DIRECCIONAL TRASERA DERECHA CON BOMBILLO BOXER BM150 / BOXER BM150UG (PF401004)",
+      "JG521008": "JUNTA/EMPACADURA DE BLOQUE CILINDRO PULSAR NS200 / AS200 / RS200 (JG521008)",
+      "JL231601": "ESPEJO RETROVISOR DERECHO PULSAR NS200 / AS200 / NS160 / DOMINAR400 (JL231601)",
+      "JL231600": "ESPEJO RETROVISOR IZQUIERDO PULSAR NS200 / AS200 / NS160 / DOMINAR400 (JL231600)",
+      "JN131812": "PASTILLA DE FRENO TRASERO SIN ASBESTO BOXER BM150 / BOXER BM150UG / PULSAR 150 / NEON150 (JN131812)",
+      "DD121181": "FILTRO DE ACEITE BOXER CT100 (DD121181)",
+      "PF581135": "FILTRO DE AIRE BOXER CT100 (PF581135)",
+      "36JR0043": "FILTRO DE AIRE CON SELLOS PULSAR N250 (36JR0043)",
+      "DH102389": "FILTRO DE AIRE PULSAR 150 / NEON150 BSIV (DH102389)",
+      "JG571014": "FILTRO DE ACEITE INTERNO PULSAR NS200 / N250 / N160 / KTM200 / KTM390 (JG571014)",
+      "JL131232": "GOMA RUEDA TRASERA PULSAR NS200 / AS200 / N250 / N160 (JL131232)",
+      "36DK0159": "KIT CUNAS/TAZAS DE DIRECCIÓN CON GRASA PULSAR N250 / N160 (36DK0159)",
+      "36PF0010": "KIT ARRASTRE CADENA Y CORONA BOXER BM150 / BOXER BM150UG (36PF0010)",
+      "JG161008": "MANILLA/LEVA DE CLUTCH PULSAR NS200 / AS200 / N250 / N160 (JG161008)",
+      "DJ191083": "MANILLA/LEVA DE CLUTCH IZQUIERDA PULSAR 150 / NEON150 / NS200 / AS200 (DJ191083)",
+      "DJ191057": "MANILLA/LEVA DE FRENO DELANTERO BOXER BM150 DISCO / PULSAR NS200 / N160 / N250 / NEON150 (DJ191057)",
+      "JL561206": "BRAZO ARTICULACIÓN PALANCA DE CAMBIOS PULSAR NS200 / AS200 (JL561206)",
+      "JW131807": "PASTILLAS DE FRENO DELANTERO PULSAR NS200 ABS / N250 / N160 / PULSAR 150 ABS (JW131807)",
+      "JR131827": "PASTILLAS DE FRENO DELANTERO PULSAR N250 / NS200 /N160 / PULSAR NS160 (JR131827)",
+      "36DH4174": "PASTILLAS DE FRENO TRASERO PULSAR N250 / N160 (36DH4174)",
+      "PF113000": "POSAPIÉ DELANTERO IZQUIERDO BOXER BM150 / BOXER BM150UG (PF113000)",
+      "DJ161126": "POSAPIÉ DELANTERO IZQUIERDO PULSAR 150 / NEON150 (DJ161126)",
+      "DJ161127": "POSAPIÉ DELANTERO DERECHO PULSAR 150 / NEON150 (DJ161127)",
+      "PF113001": "POSAPIÉ DELANTERO DERECHO BOXER BM150 / BOXER BM150UG (PF113001)",
+      "DJ161128": "POSAPIÉ TRASERO IZQUIERDO COMPLETO PULSAR 150 / NEON150 (DJ161128)",
+      "JL113014": "POSAPIÉ TRASERO IZQUIERDO PULSAR N250 / N160 (JL113014)",
+      "JL113016": "POSAPIÉ TRASERO DERECHO PULSAR N250 / N160 (JL113016)",
+      "DJ161129": "POSAPIÉ TRASERO DERECHO COMPLETO PULSAR 150 / NEON150 (DJ161129)",
+      "DJ221003": "ESPEJO RETROVISOR IZQUIERDO BOXER BM150 / BOXER BM150UG / PULSAR 150 / NEON150 / CT100 (DJ221003)",
+      "DJ221004": "ESPEJO RETROVISOR DERECHO BOXER BM150 / BOXER BM150UG / PULSAR 150 / NEON150 / CT100 (DJ221004)",
+      "39167121": "O-RING PULSAR NS200 / AS200 / N250 / N160 (39167121)",
+      "PF582986": "FILTRO DE AIRE BOXER BM150 / BOXER BM150UG (PF582986)",
+      "JV161209": "CABLE DE ACELERACION BM150 (JV161209)",
+      "DY161201": "CABLE CLUCT CT100 (DY161201)",
+      "DU191058": "CABLE DE ACELERACION CT100 (DU191058)",
+      "JR161206": "CABLE CLUTCH PULSAR N250 / N160 (JR161206)",
+      "DJ191061": "CABLE ACELERADOR PULSAR 150 / NEON150 BSIV (DJ191061)",
+      "JC191004": "CABLE CLUTCH PULSAR 150 / NEON150 SPLIT SEAT (JC191004)",
+      "PF402600": "SENSOR NIVEL COMBUSTIBLE BOXER BM150 / BOXER BM150UG (PF402600)",
+      "36JR0033": "KIT ARRASTRE CADENA Y CORONA PULSAR N250 (36JR0033)",
+      "36DU4085": "KIT ARRASTRE CADENA Y CORONA BOXER CT100 (36DU4085)",
+      "JL181008": "VISOR PARABRISAS DELANTERO PULSAR NS200 (JL181008)",
+      "JR131041": "DISCO SENSOR VELOCIDAD DELANTERO PULSAR N250 / N160 (JR131041)",
+      "JL401005": "DIRECCIONAL DELANTERA IZQUIERDA PULSAR NS200 / AS200 (JL401005)",
+      "JL181234": "CUBIERTA MÁSCARA LATERAL IZQUIERDA FARO PULSAR NS200 (JL181234)",
+      "JL181233": "CUBIERTA MÁSCARA LATERAL DERECHA FARO PULSAR NS200 (JL181233)",
+      "JL181203": "CARCASA FARO DELANTERO PULSAR NS200 (JL181203)",
+      "DJ171039": "RETÉN DE ACEITE TELESCÓPICA PULSAR N250 (DJ171039)",
+      "JR113216": "PATA LATERAL PULSAR N250 / N160 (JR113216)",
+      "JR113215": "PARADOR CENTRAL PULSAR N250 / N160 (JR113215)",
+      "JL402602": "SENSOR NIVEL COMBUSTIBLE PULSAR NS200 / AS200 (JL402602)",
+      "KPBC6202": "RODAMIENTO RUEDA TRASERA / DELANTERA PULSAR NS200 / AS200 / N250 / N160 (KPBC6202)",
+      "KPBC6302": "RODAMIENTO RUEDA TRASERA PULSAR N250 / N160 / 150 / NEON150 (KPBC6302)",
+      "KPAC6205": "RODAMIENTO RUEDA TRASERA LADO SPROCKET PULSAR N250 / N160 / NS200 ABS / DOMINAR400 / DOMINAR250 (KPAC6205)",
+      "56JR9A4X": "RIN DELANTERO NEGRO MATE PULSAR N250 / N160 (56JR9A4X)",
+      "1": "MANO DE OBRA"
+    };
+
+    // =========================================================================
+    // 3. ESTADO DE LA APLICACIÓN
+    // =========================================================================
+    let session = null;
+    let unsubscribeSnapshot = null;
+    let activeCounterNum = null;
+    let pendingCounterNum = null;
+    let currentScannedCode = null;
+    let blindFirstAttempt = null;
+    let unknownScanHistory = {};
+    let html5QrCode = null;
+    let cameraActive = false;
+
+    function ahoraISO() { return new Date().toISOString(); }
+    function formatearHora(iso) {
+      if (!iso) return "--:--";
+      return new Date(iso).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+    function calcularDuracion(inicioIso, finIso) {
+      if (!inicioIso) return "--";
+      const start = new Date(inicioIso).getTime();
+      const end = finIso ? new Date(finIso).getTime() : Date.now();
+      const diffSec = Math.max(1, Math.floor((end - start) / 1000));
+      const mins = Math.floor(diffSec / 60);
+      const secs = diffSec % 60;
+      return `${mins} min ${secs} seg`;
+    }
+    function calcularMinutos(inicioIso, finIso) {
+      if (!inicioIso) return 0;
+      const start = new Date(inicioIso).getTime();
+      const end = finIso ? new Date(finIso).getTime() : Date.now();
+      return Math.max(0.1, (end - start) / 60000);
+    }
+
+    function limpiarCodigoQR(raw) {
+      const cleanRaw = String(raw || "").trim().toUpperCase();
+      if (!cleanRaw) return "";
+      const fullCatalog = { ...BASE_CATALOG, ...(session?.customCatalog || {}) };
+      if (fullCatalog[cleanRaw]) return cleanRaw;
+
+      for (const key of Object.keys(fullCatalog)) {
+        if (key.includes("-") && (cleanRaw === key || cleanRaw.startsWith(key + "-") || cleanRaw.startsWith(key + "_"))) {
+          return key;
+        }
+      }
+      return cleanRaw.split(/[-_]/)[0].trim();
+    }
+
+    async function guardarSesion() {
+      if (!session) return;
+      localStorage.setItem("mh_session_" + session.id, JSON.stringify(session));
+      registrarSesionReciente(session.id, session.createdAt);
+
+      if (useFirebase && db) {
+        await setDoc(doc(db, "inventario_sesiones", session.id), session);
+      } else {
+        actualizarUI();
+      }
+    }
+
+    function suscribirSesion(sessionId) {
+      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      if (useFirebase && db) {
+        unsubscribeSnapshot = onSnapshot(doc(db, "inventario_sesiones", sessionId), (snap) => {
+          if (snap.exists()) {
+            session = snap.data();
+            localStorage.setItem("mh_session_" + session.id, JSON.stringify(session));
+            actualizarUI();
+          }
+        });
+      } else {
+        const saved = localStorage.getItem("mh_session_" + sessionId);
+        if (saved) {
+          session = JSON.parse(saved);
+          actualizarUI();
+        }
+      }
+    }
+
+    function registrarSesionReciente(id, createdAt) {
+      let recents = JSON.parse(localStorage.getItem("mh_recent_sessions") || "[]");
+      recents = recents.filter(r => r.id !== id);
+      recents.unshift({ id, createdAt });
+      localStorage.setItem("mh_recent_sessions", JSON.stringify(recents.slice(0, 6)));
+    }
+
+    function cargarSesionesRecientes() {
+      const recents = JSON.parse(localStorage.getItem("mh_recent_sessions") || "[]");
+      const card = document.getElementById("recent-sessions-card");
+      const list = document.getElementById("recent-sessions-list");
+      if (!recents.length) return;
+      card.classList.remove("hidden");
+      list.innerHTML = recents.map(r => `
+        <button onclick="cargarSesionExistente('${r.id}')" class="w-full p-3 rounded-xl border border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 flex items-center justify-between text-left transition">
+          <div>
+            <span class="font-extrabold text-xs text-blue-700">${r.id}</span>
+            <p class="text-[11px] text-slate-500">${new Date(r.createdAt).toLocaleString("es-VE")}</p>
+          </div>
+          <span class="text-xs font-bold text-slate-700">Abrir →</span>
+        </button>
+      `).join("");
+    }
+
+    function mostrarVista(viewId) {
+      ["view-landing", "view-dashboard", "view-counter", "view-counter3", "view-effectiveness"].forEach(id => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      document.getElementById(viewId).classList.remove("hidden");
+      document.getElementById("btn-home").classList.toggle("hidden", viewId === "view-landing");
+      if (viewId !== "view-counter" && cameraActive) detenerCamara();
+      lucide.createIcons();
+    }
+
+    window.irInicio = function() {
+      if (!session) return mostrarVista("view-landing");
+      mostrarVista("view-dashboard");
+      actualizarUI();
+    };
+
+    window.abrirModalClave = function() {
+      document.getElementById("input-create-password").value = "";
+      document.getElementById("password-error").classList.add("hidden");
+      document.getElementById("modal-password").classList.remove("hidden");
+      setTimeout(() => document.getElementById("input-create-password").focus(), 100);
+    };
+
+    window.cerrarModal = function(id) {
+      document.getElementById(id).classList.add("hidden");
+    };
+
+    window.confirmarCrearSesion = async function() {
+      const pass = document.getElementById("input-create-password").value.trim();
+      if (pass !== "MotosHiram") {
+        document.getElementById("password-error").classList.remove("hidden");
+        return;
+      }
+      cerrarModal("modal-password");
+      const newId = "INV-" + Math.floor(1000 + Math.random() * 9000);
+      session = {
+        id: newId,
+        createdAt: ahoraISO(),
+        customCatalog: {},
+        c1: { operator: "", startTime: null, endTime: null, closed: false, items: {} },
+        c2: { operator: "", startTime: null, endTime: null, closed: false, items: {} },
+        c3: { startTime: null, endTime: null, closed: false, items: {} }
+      };
+      await guardarSesion();
+      suscribirSesion(newId);
+      mostrarVista("view-dashboard");
+    };
+
+    window.mostrarUnirseSesion = function() {
+      document.getElementById("join-box").classList.toggle("hidden");
+    };
+
+    window.unirsePorCodigo = async function() {
+      const code = document.getElementById("input-session-code").value.trim().toUpperCase();
+      if (!code) return;
+      await cargarSesionExistente(code);
+    };
+
+    window.cargarSesionExistente = async function(code) {
+      if (useFirebase && db) {
+        const snap = await getDoc(doc(db, "inventario_sesiones", code));
+        if (!snap.exists()) return alert("No se encontró ninguna sesión activa con el código: " + code);
+        session = snap.data();
+      } else {
+        const local = localStorage.getItem("mh_session_" + code);
+        if (!local) return alert("No se encontró la sesión en este navegador: " + code);
+        session = JSON.parse(local);
+      }
+      suscribirSesion(code);
+      mostrarVista("view-dashboard");
+    };
+
+    window.copiarCodigoSesion = function() {
+      navigator.clipboard.writeText(session.id);
+      alert("Código de sesión copiado: " + session.id);
+    };
+
+    window.iniciarOEntrarConteo = function(num) {
+      const cData = num === 1 ? session.c1 : session.c2;
+      if (!cData.operator) {
+        pendingCounterNum = num;
+        document.getElementById("modal-op-badge").textContent = "CONTEO " + num;
+        document.getElementById("input-operator-name").value = "";
+        document.getElementById("modal-operator").classList.remove("hidden");
+        setTimeout(() => document.getElementById("input-operator-name").focus(), 100);
+      } else {
+        activeCounterNum = num;
+        mostrarVista("view-counter");
+        actualizarUI();
+      }
+    };
+
+    window.guardarOperadorYEntrar = async function() {
+      const name = document.getElementById("input-operator-name").value.trim();
+      if (!name) return alert("Por favor ingresa Nombre y Apellido.");
+      const key = pendingCounterNum === 1 ? "c1" : "c2";
+      session[key].operator = name.toUpperCase();
+      session[key].startTime = ahoraISO();
+      cerrarModal("modal-operator");
+      activeCounterNum = pendingCounterNum;
+      await guardarSesion();
+      mostrarVista("view-counter");
+      actualizarUI();
+    };
+
+    window.toggleCamara = async function() {
+      if (cameraActive) {
+        await detenerCamara();
+      } else {
+        try {
+          html5QrCode = new Html5Qrcode("qr-reader");
+          await html5QrCode.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 220, height: 220 } },
+            (decodedText) => {
+              procesarCodigoEscaneado(decodedText);
+            }
+          );
+          cameraActive = true;
+          document.getElementById("btn-toggle-cam").textContent = "Detener Cámara";
+          document.getElementById("btn-toggle-cam").classList.replace("bg-blue-600", "bg-rose-600");
+        } catch (err) {
+          alert("No se pudo acceder a la cámara. Puedes usar la búsqueda manual o pistola QR.");
+        }
+      }
+    };
+
+    async function detenerCamara() {
+      if (html5QrCode && cameraActive) {
+        await html5QrCode.stop();
+        html5QrCode.clear();
+      }
+      cameraActive = false;
+      const btn = document.getElementById("btn-toggle-cam");
+      if (btn) {
+        btn.textContent = "Activar Cámara";
+        btn.classList.replace("bg-rose-600", "bg-blue-600");
+      }
+    }
+
+    window.procesarCodigoEscaneado = function(rawInput) {
+      const myKey = activeCounterNum === 1 ? "c1" : "c2";
+      if (session[myKey].closed) return alert("Este conteo ya fue cerrado.");
+      const cleanCode = limpiarCodigoQR(rawInput);
+      if (!cleanCode) return;
+      document.getElementById("raw-qr-input").value = "";
+
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      if (fullCatalog[cleanCode]) {
+        unknownScanHistory[cleanCode] = 0;
+        abrirModalCantidad(cleanCode, fullCatalog[cleanCode]);
+      } else {
+        manejarCodigoDesconocido(cleanCode);
+      }
+    };
+
+    function manejarCodigoDesconocido(code) {
+      unknownScanHistory[code] = (unknownScanHistory[code] || 0) + 1;
+      currentScannedCode = code;
+      document.getElementById("unknown-code-display").textContent = "Referencia escaneada: " + code;
+      document.getElementById("unknown-create-form").classList.add("hidden");
+
+      if (unknownScanHistory[code] === 1) {
+        document.getElementById("unknown-title").textContent = "Alerta: Repuesto no existe en catálogo";
+        document.getElementById("unknown-msg").textContent = "Vuelve a escanear el código para asegurarte de que en verdad no esté registrado.";
+        document.getElementById("unknown-confirm-step").classList.add("hidden");
+        document.getElementById("unknown-rescan-footer").classList.remove("hidden");
+      } else {
+        document.getElementById("unknown-title").textContent = "Confirmación de Nuevo Producto";
+        document.getElementById("unknown-msg").textContent = "Se verificó por segunda vez y no aparece en la lista.";
+        document.getElementById("unknown-confirm-step").classList.remove("hidden");
+        document.getElementById("unknown-rescan-footer").classList.add("hidden");
+      }
+      document.getElementById("modal-unknown").classList.remove("hidden");
+    }
+
+    window.mostrarFormularioNuevoProducto = function() {
+      document.getElementById("unknown-confirm-step").classList.add("hidden");
+      document.getElementById("unknown-create-form").classList.remove("hidden");
+      document.getElementById("new-prod-desc").value = "";
+      document.getElementById("new-prod-qty").value = "";
+      document.getElementById("new-prod-desc").focus();
+    };
+
+    window.guardarProductoNuevo = async function() {
+      const desc = document.getElementById("new-prod-desc").value.trim().toUpperCase();
+      const qty = parseInt(document.getElementById("new-prod-qty").value, 10);
+      if (!desc || isNaN(qty) || qty < 0) return alert("Completa la descripción y una cantidad válida.");
+
+      if (!session.customCatalog) session.customCatalog = {};
+      session.customCatalog[currentScannedCode] = desc;
+
+      const myKey = activeCounterNum === 1 ? "c1" : "c2";
+      session[myKey].items[currentScannedCode] = { qty, time: ahoraISO() };
+      unknownScanHistory[currentScannedCode] = 0;
+
+      cerrarModal("modal-unknown");
+      await guardarSesion();
+    };
+
+    window.buscarManualmente = function(query) {
+      const container = document.getElementById("manual-search-results");
+      const q = query.trim().toUpperCase();
+      const fullCatalog = { ...BASE_CATALOG, ...(session?.customCatalog || {}) };
+      const entries = Object.entries(fullCatalog);
+
+      if (!q) {
+        container.innerHTML = `<p class="p-4 text-xs text-slate-400 text-center">Escribe para filtrar los ${entries.length} repuestos del catálogo...</p>`;
+        return;
+      }
+
+      const keywords = q.split(/\s+/);
+      const matches = entries.filter(([code, desc]) => {
+        const text = `${code} ${desc}`.toUpperCase();
+        return keywords.every(kw => text.includes(kw));
+      });
+
+      if (!matches.length) {
+        container.innerHTML = `
+          <div class="p-4 text-center space-y-2">
+            <p class="text-xs text-slate-500">No se encontraron coincidencias para "<strong>${q}</strong>".</p>
+            <button onclick="procesarCodigoEscaneado('${q}')" class="px-3 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-xs font-bold">Registrar "${q}" como código nuevo</button>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = matches.map(([code, desc]) => `
+        <button onclick="abrirModalCantidad('${code}', \`${desc.replace(/`/g, "'")}\`)" class="w-full p-3 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 transition">
+          <div>
+            <span class="font-mono font-extrabold text-xs text-blue-700">${code}</span>
+            <p class="text-xs text-slate-700 font-medium line-clamp-2">${desc}</p>
+          </div>
+          <span class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-[11px] font-bold shrink-0">Contar</span>
+        </button>
+      `).join("");
+    };
+
+    window.abrirModalCantidad = function(code, desc) {
+      const myKey = activeCounterNum === 1 ? "c1" : "c2";
+      if (session[myKey].closed) return alert("Este conteo ya fue cerrado.");
+      currentScannedCode = code;
+      blindFirstAttempt = null;
+      document.getElementById("qty-modal-code").textContent = code;
+      document.getElementById("qty-modal-desc").textContent = desc;
+      document.getElementById("blind-recount-alert").classList.add("hidden");
+      const existing = session[myKey].items[code]?.qty;
+      document.getElementById("input-item-qty").value = existing !== undefined ? existing : "";
+      document.getElementById("modal-quantity").classList.remove("hidden");
+      setTimeout(() => document.getElementById("input-item-qty").focus(), 100);
+    };
+
+    window.confirmarCantidad = async function() {
+      const qty = parseInt(document.getElementById("input-item-qty").value, 10);
+      if (isNaN(qty) || qty < 0) return alert("Ingresa una cantidad válida (0 o mayor).");
+
+      const myKey = activeCounterNum === 1 ? "c1" : "c2";
+      const otherKey = activeCounterNum === 1 ? "c2" : "c1";
+      const otherRecord = session[otherKey].items[currentScannedCode];
+
+      if (otherRecord !== undefined && otherRecord.qty !== qty && blindFirstAttempt === null) {
+        blindFirstAttempt = qty;
+        document.getElementById("blind-recount-alert").classList.remove("hidden");
+        document.getElementById("input-item-qty").value = "";
+        document.getElementById("input-item-qty").focus();
+        return;
+      }
+
+      session[myKey].items[currentScannedCode] = {
+        qty,
+        time: ahoraISO(),
+        recounted: blindFirstAttempt !== null
+      };
+      blindFirstAttempt = null;
+      cerrarModal("modal-quantity");
+      await guardarSesion();
+    };
+
+    window.cerrarConteoIndividual = async function() {
+      const myKey = activeCounterNum === 1 ? "c1" : "c2";
+      if (!confirm(`¿Seguro que deseas cerrar el Conteo ${activeCounterNum}? Una vez cerrado no podrás modificar cantidades.`)) return;
+      session[myKey].closed = true;
+      session[myKey].endTime = ahoraISO();
+
+      if (session.c1.closed && session.c2.closed) {
+        const diffs = obtenerDiferencias();
+        if (diffs.length > 0 && !session.c3.startTime) {
+          session.c3.startTime = ahoraISO();
+        }
+      }
+      await guardarSesion();
+      mostrarVista("view-dashboard");
+    };
+
+    window.abrirConteo3 = function() {
+      if (!session.c3.startTime) session.c3.startTime = ahoraISO();
+      mostrarVista("view-counter3");
+      renderizarConteo3();
+    };
+
+    function renderizarConteo3() {
+      const diffs = obtenerDiferencias();
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const tbody = document.getElementById("c3-tbody");
+      if (!diffs.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-emerald-600 font-bold">¡Excelente! No existen diferencias entre Conteo 1 y Conteo 2.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = diffs.map(code => {
+        const q1 = session.c1.items[code]?.qty ?? 0;
+        const q2 = session.c2.items[code]?.qty ?? 0;
+        const q3 = session.c3.items[code]?.qty ?? "";
+        return `
+          <tr>
+            <td class="py-3 px-4 font-mono font-extrabold text-slate-800">${code}</td>
+            <td class="py-3 px-4 text-slate-700">${fullCatalog[code] || "REPUESTO"}</td>
+            <td class="py-3 px-3 text-center font-bold text-blue-700">${q1}</td>
+            <td class="py-3 px-3 text-center font-bold text-purple-700">${q2}</td>
+            <td class="py-3 px-4 text-center bg-rose-50/50">
+              <input type="number" min="0" value="${q3}" ${session.c3.closed ? "disabled" : ""}
+                onchange="actualizarValorC3('${code}', this.value)"
+                class="w-24 px-2.5 py-1.5 rounded-lg border-2 border-rose-400 text-center font-extrabold text-slate-900" />
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    window.actualizarValorC3 = async function(code, val) {
+      const qty = parseInt(val, 10);
+      if (isNaN(qty) || qty < 0) return;
+      session.c3.items[code] = { qty, time: ahoraISO() };
+      await guardarSesion();
+    };
+
+    window.cerrarConteo3 = async function() {
+      const diffs = obtenerDiferencias();
+      for (const code of diffs) {
+        if (session.c3.items[code] === undefined) {
+          return alert(`Falta ingresar la cantidad definitiva del Conteo 3 para el código: ${code}`);
+        }
+      }
+      if (!confirm("¿Confirmas el cierre definitivo del Conteo 3? Se bloqueará toda la auditoría.")) return;
+      session.c3.closed = true;
+      session.c3.endTime = ahoraISO();
+      await guardarSesion();
+      mostrarVista("view-dashboard");
+    };
+
+    function obtenerTodosCodigosContados() {
+      const set = new Set([
+        ...Object.keys(session.c1.items || {}),
+        ...Object.keys(session.c2.items || {}),
+        ...Object.keys(session.c3.items || {})
+      ]);
+      return Array.from(set).sort();
+    }
+
+    function obtenerDiferencias() {
+      return obtenerTodosCodigosContados().filter(code => {
+        const q1 = session.c1.items[code]?.qty ?? 0;
+        const q2 = session.c2.items[code]?.qty ?? 0;
+        return q1 !== q2;
+      });
+    }
+
+    function obtenerCantidadDefinitiva(code) {
+      if (session.c3.items[code] !== undefined) return session.c3.items[code].qty;
+      const q1 = session.c1.items[code]?.qty ?? 0;
+      const q2 = session.c2.items[code]?.qty ?? 0;
+      return q1 === q2 ? q1 : null;
+    }
+
+    function actualizarUI() {
+      if (!session) return;
+      document.getElementById("dash-session-id").textContent = "SESIÓN: " + session.id;
+      document.getElementById("dash-session-date").textContent = "Creada: " + new Date(session.createdAt).toLocaleString("es-VE");
+
+      const c1Codes = Object.keys(session.c1.items || {});
+      const c1Units = c1Codes.reduce((acc, k) => acc + (session.c1.items[k].qty || 0), 0);
+      document.getElementById("c1-operator").textContent = session.c1.operator || "Sin asignar";
+      document.getElementById("c1-start").textContent = formatearHora(session.c1.startTime);
+      document.getElementById("c1-end").textContent = session.c1.closed ? formatearHora(session.c1.endTime) : (session.c1.startTime ? "En curso" : "--:--");
+      document.getElementById("c1-duration").textContent = session.c1.startTime ? calcularDuracion(session.c1.startTime, session.c1.endTime) : "--";
+      document.getElementById("c1-total-codes").textContent = c1Codes.length;
+      document.getElementById("c1-total-units").textContent = c1Units;
+      document.getElementById("c1-status-badge").textContent = session.c1.closed ? "Cerrado" : (session.c1.startTime ? "En Progreso" : "Pendiente");
+
+      const c2Codes = Object.keys(session.c2.items || {});
+      const c2Units = c2Codes.reduce((acc, k) => acc + (session.c2.items[k].qty || 0), 0);
+      document.getElementById("c2-operator").textContent = session.c2.operator || "Sin asignar";
+      document.getElementById("c2-start").textContent = formatearHora(session.c2.startTime);
+      document.getElementById("c2-end").textContent = session.c2.closed ? formatearHora(session.c2.endTime) : (session.c2.startTime ? "En curso" : "--:--");
+      document.getElementById("c2-duration").textContent = session.c2.startTime ? calcularDuracion(session.c2.startTime, session.c2.endTime) : "--";
+      document.getElementById("c2-total-codes").textContent = c2Codes.length;
+      document.getElementById("c2-total-units").textContent = c2Units;
+      document.getElementById("c2-status-badge").textContent = session.c2.closed ? "Cerrado" : (session.c2.startTime ? "En Progreso" : "Pendiente");
+
+      const allCodes = obtenerTodosCodigosContados();
+      const diffs = obtenerDiferencias();
+      const totalDefUnits = allCodes.reduce((acc, k) => acc + (obtenerCantidadDefinitiva(k) || 0), 0);
+      document.getElementById("c3-start").textContent = formatearHora(session.c3.startTime);
+      document.getElementById("c3-end").textContent = session.c3.closed ? formatearHora(session.c3.endTime) : "--:--";
+      document.getElementById("c3-diff-count").textContent = diffs.length;
+      document.getElementById("c3-total-codes").textContent = allCodes.length;
+      document.getElementById("c3-total-units").textContent = totalDefUnits;
+
+      const btnC3 = document.getElementById("btn-enter-c3");
+      if (session.c1.closed && session.c2.closed) {
+        btnC3.disabled = false;
+        btnC3.className = "mt-4 w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl transition";
+        btnC3.textContent = session.c3.closed ? "Ver Conteo 3 (Cerrado)" : (diffs.length ? `Resolver ${diffs.length} Diferencias` : "Finalizar Auditoría (Sin Diferencias)");
+        document.getElementById("c3-status-badge").textContent = session.c3.closed ? "Cerrado" : "Habilitado";
+      }
+
+      renderizarConsolidado();
+
+      if (activeCounterNum) {
+        const myKey = activeCounterNum === 1 ? "c1" : "c2";
+        const myData = session[myKey];
+        document.getElementById("active-counter-badge").textContent = "CONTEO " + activeCounterNum;
+        document.getElementById("active-counter-operator").textContent = "Operador: " + myData.operator;
+        document.getElementById("active-counter-start").textContent = formatearHora(myData.startTime);
+        document.getElementById("active-counter-end").textContent = myData.closed ? formatearHora(myData.endTime) : "En curso";
+        const myCodes = Object.keys(myData.items || {});
+        const myUnits = myCodes.reduce((acc, k) => acc + (myData.items[k].qty || 0), 0);
+        document.getElementById("active-counter-codes").textContent = myCodes.length;
+        document.getElementById("active-counter-units").textContent = myUnits;
+        document.getElementById("my-list-summary").textContent = `${myCodes.length} códigos · ${myUnits} piezas`;
+        document.getElementById("scanner-controls-box").classList.toggle("hidden", myData.closed);
+        document.getElementById("btn-close-individual").classList.toggle("hidden", myData.closed);
+
+        const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+        const myTbody = document.getElementById("my-counter-tbody");
+        if (!myCodes.length) {
+          myTbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400">Escanea o busca un repuesto para iniciar.</td></tr>`;
+        } else {
+          myTbody.innerHTML = myCodes.reverse().map(code => `
+            <tr>
+              <td class="py-2.5 px-4 font-mono font-extrabold text-slate-800">${code}</td>
+              <td class="py-2.5 px-4 text-slate-700">${fullCatalog[code] || "REPUESTO"}</td>
+              <td class="py-2.5 px-4 text-center font-extrabold text-blue-700">${myData.items[code].qty}</td>
+              <td class="py-2.5 px-4 text-right text-slate-400">${formatearHora(myData.items[code].time)}</td>
+            </tr>
+          `).join("");
+        }
+      }
+    }
+
+    window.renderizarConsolidado = function() {
+      const tbody = document.getElementById("consolidated-tbody");
+      const filter = (document.getElementById("filter-consolidated")?.value || "").trim().toUpperCase();
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const allCodes = obtenerTodosCodigosContados().filter(code => {
+        if (!filter) return true;
+        return `${code} ${fullCatalog[code] || ""}`.toUpperCase().includes(filter);
+      });
+
+      if (!allCodes.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Sin registros que mostrar.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = allCodes.map(code => {
+        const q1 = session.c1.items[code]?.qty ?? "-";
+        const q2 = session.c2.items[code]?.qty ?? "-";
+        const q3 = session.c3.items[code]?.qty ?? "-";
+        const def = obtenerCantidadDefinitiva(code);
+        const match = q1 !== "-" && q2 !== "-" && q1 === q2;
+        const badge = def !== null
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Cuadrado</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">Diferencia</span>`;
+
+        return `
+          <tr class="${!match && q1 !== '-' && q2 !== '-' ? 'bg-rose-50/40' : ''}">
+            <td class="py-3 px-4 font-mono font-extrabold text-slate-800">${code}</td>
+            <td class="py-3 px-4 text-slate-700">${fullCatalog[code] || "REPUESTO"}</td>
+            <td class="py-3 px-3 text-center font-bold text-blue-700">${q1}</td>
+            <td class="py-3 px-3 text-center font-bold text-purple-700">${q2}</td>
+            <td class="py-3 px-3 text-center font-bold text-rose-700">${q3}</td>
+            <td class="py-3 px-3 text-center font-extrabold text-slate-900">${def !== null ? def : "Pend."}</td>
+            <td class="py-3 px-4 text-center">${badge}</td>
+          </tr>
+        `;
+      }).join("");
+    };
+
+    window.abrirReporteEfectividad = function() {
+      mostrarVista("view-effectiveness");
+      const allCodes = obtenerTodosCodigosContados();
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+
+      let exactBoth = 0;
+      let exactC1 = 0;
+      let exactC2 = 0;
+
+      const rowsHtml = allCodes.map(code => {
+        const q1 = session.c1.items[code]?.qty ?? 0;
+        const q2 = session.c2.items[code]?.qty ?? 0;
+        const def = obtenerCantidadDefinitiva(code) ?? (q1 === q2 ? q1 : q2);
+        const ok1 = q1 === def;
+        const ok2 = q2 === def;
+        if (q1 === q2) exactBoth++;
+        if (ok1) exactC1++;
+        if (ok2) exactC2++;
+
+        return `
+          <tr>
+            <td class="py-2.5 px-4 font-mono font-bold">${code}</td>
+            <td class="py-2.5 px-4">${fullCatalog[code] || "REPUESTO"}</td>
+            <td class="py-2.5 px-3 text-center font-bold">${q1}</td>
+            <td class="py-2.5 px-3 text-center font-bold">${q2}</td>
+            <td class="py-2.5 px-3 text-center font-extrabold">${def}</td>
+            <td class="py-2.5 px-3 text-center font-bold ${ok1 ? 'text-emerald-600' : 'text-rose-600'}">${ok1 ? '✔ Exacto' : '✘ Error'}</td>
+            <td class="py-2.5 px-3 text-center font-bold ${ok2 ? 'text-emerald-600' : 'text-rose-600'}">${ok2 ? '✔ Exacto' : '✘ Error'}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const total = allCodes.length || 1;
+      const pctGlobal = allCodes.length ? ((exactBoth / total) * 100).toFixed(1) : "0.0";
+      const pctC1 = allCodes.length ? ((exactC1 / total) * 100).toFixed(1) : "0.0";
+      const pctC2 = allCodes.length ? ((exactC2 / total) * 100).toFixed(1) : "0.0";
+
+      const speed1 = (Object.keys(session.c1.items || {}).length / calcularMinutos(session.c1.startTime, session.c1.endTime)).toFixed(1);
+      const speed2 = (Object.keys(session.c2.items || {}).length / calcularMinutos(session.c2.startTime, session.c2.endTime)).toFixed(1);
+
+      document.getElementById("kpi-global-eff").textContent = pctGlobal + "%";
+      document.getElementById("kpi-global-detail").textContent = `${exactBoth} de ${allCodes.length} códigos sin discrepancia`;
+      document.getElementById("kpi-c1-eff").textContent = pctC1 + "%";
+      document.getElementById("kpi-c1-speed").textContent = `${session.c1.operator || 'C1'} · ${speed1} cód/min`;
+      document.getElementById("kpi-c2-eff").textContent = pctC2 + "%";
+      document.getElementById("kpi-c2-speed").textContent = `${session.c2.operator || 'C2'} · ${speed2} cód/min`;
+      document.getElementById("kpi-diff-items").textContent = allCodes.length - exactBoth;
+      document.getElementById("eff-tbody").innerHTML = rowsHtml || `<tr><td colspan="7" class="py-6 text-center text-slate-400">Sin datos aún.</td></tr>`;
+    };
+
+    window.exportarExcel = function() {
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const allCodes = obtenerTodosCodigosContados();
+      const rows = allCodes.map(code => ({
+        "CÓDIGO": code,
+        "DESCRIPCIÓN": fullCatalog[code] || "",
+        "CONTEO 1": session.c1.items[code]?.qty ?? 0,
+        "CONTEO 2": session.c2.items[code]?.qty ?? 0,
+        "CONTEO 3": session.c3.items[code]?.qty ?? "",
+        "SALDO DEFINITIVO": obtenerCantidadDefinitiva(code) ?? "PENDIENTE"
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Inventario Final");
+      XLSX.writeFile(wb, `Inventario_MotosHiram_${session.id}.xlsx`);
+    };
+
+    window.exportarPDF = function() {
+      const { jsPDF } = window.jspdf;
+      const docPdf = new jsPDF("p", "mm", "letter");
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const allCodes = obtenerTodosCodigosContados();
+
+      docPdf.setFontSize(14);
+      docPdf.setFont("helvetica", "bold");
+      docPdf.text("MOTOS HIRAM, C.A. - REPORTE DE INVENTARIO DE REPUESTOS", 14, 16);
+      docPdf.setFontSize(9);
+      docPdf.setFont("helvetica", "normal");
+      docPdf.text(`Sesión: ${session.id} | Fecha: ${new Date().toLocaleDateString("es-VE")}`, 14, 22);
+      docPdf.text(`Conteo 1: ${session.c1.operator || "N/A"} (${formatearHora(session.c1.startTime)} - ${formatearHora(session.c1.endTime)})`, 14, 27);
+      docPdf.text(`Conteo 2: ${session.c2.operator || "N/A"} (${formatearHora(session.c2.startTime)} - ${formatearHora(session.c2.endTime)})`, 14, 32);
+
+      const body = allCodes.map(code => [
+        code,
+        fullCatalog[code] || "",
+        session.c1.items[code]?.qty ?? 0,
+        session.c2.items[code]?.qty ?? 0,
+        session.c3.items[code]?.qty ?? "-",
+        obtenerCantidadDefinitiva(code) ?? "PEND."
+      ]);
+
+      docPdf.autoTable({
+        startY: 37,
+        head: [["CÓDIGO", "DESCRIPCIÓN", "C1", "C2", "C3", "DEFINITIVO"]],
+        body,
+        styles: { fontSize: 7.5 },
+        headStyles: { fillColor: [15, 23, 42] }
+      });
+
+      const finalY = docPdf.lastAutoTable.finalY + 20;
+      docPdf.line(14, finalY, 68, finalY);
+      docPdf.text("Firma Conteo 1", 28, finalY + 5);
+      docPdf.line(80, finalY, 134, finalY);
+      docPdf.text("Firma Conteo 2", 94, finalY + 5);
+      docPdf.line(146, finalY, 200, finalY);
+      docPdf.text("Gerencia / Conteo 3", 156, finalY + 5);
+
+      docPdf.save(`Inventario_MotosHiram_${session.id}.pdf`);
+    };
+
+    window.exportarEfectividadExcel = function() {
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const allCodes = obtenerTodosCodigosContados();
+      const rows = allCodes.map(code => {
+        const q1 = session.c1.items[code]?.qty ?? 0;
+        const q2 = session.c2.items[code]?.qty ?? 0;
+        const def = obtenerCantidadDefinitiva(code) ?? q2;
+        return {
+          "CÓDIGO": code,
+          "DESCRIPCIÓN": fullCatalog[code] || "",
+          "CONTEO 1": q1,
+          "CONTEO 2": q2,
+          "DEFINITIVO": def,
+          "EFECTIVIDAD C1": q1 === def ? "EXACTO" : "DIFERENCIA",
+          "EFECTIVIDAD C2": q2 === def ? "EXACTO" : "DIFERENCIA"
+        };
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Efectividad");
+      XLSX.writeFile(wb, `Efectividad_MotosHiram_${session.id}.xlsx`);
+    };
+
+    window.exportarEfectividadPDF = function() {
+      const { jsPDF } = window.jspdf;
+      const docPdf = new jsPDF("p", "mm", "letter");
+      docPdf.setFontSize(14);
+      docPdf.setFont("helvetica", "bold");
+      docPdf.text("MOTOS HIRAM, C.A. - REPORTE DE EFECTIVIDAD DE CONTEO", 14, 16);
+      docPdf.setFontSize(9);
+      docPdf.setFont("helvetica", "normal");
+      docPdf.text(`Efectividad Global: ${document.getElementById("kpi-global-eff").textContent} | C1: ${document.getElementById("kpi-c1-eff").textContent} | C2: ${document.getElementById("kpi-c2-eff").textContent}`, 14, 23);
+
+      const fullCatalog = { ...BASE_CATALOG, ...(session.customCatalog || {}) };
+      const allCodes = obtenerTodosCodigosContados();
+      const body = allCodes.map(code => {
+        const q1 = session.c1.items[code]?.qty ?? 0;
+        const q2 = session.c2.items[code]?.qty ?? 0;
+        const def = obtenerCantidadDefinitiva(code) ?? q2;
+        return [code, fullCatalog[code] || "", q1, q2, def, q1 === def ? "OK" : "ERROR", q2 === def ? "OK" : "ERROR"];
+      });
+
+      docPdf.autoTable({
+        startY: 28,
+        head: [["CÓDIGO", "DESCRIPCIÓN", "C1", "C2", "FINAL", "C1 %", "C2 %"]],
+        body,
+        styles: { fontSize: 7.5 },
+        headStyles: { fillColor: [67, 56, 202] }
+      });
+      docPdf.save(`Efectividad_MotosHiram_${session.id}.pdf`);
+    };
+
+    cargarSesionesRecientes();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
