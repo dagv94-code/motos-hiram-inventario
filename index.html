@@ -467,12 +467,23 @@
         <span class="text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Catálogo Verificado</span>
       </div>
       <h3 class="text-base font-extrabold text-slate-900 mt-3 leading-snug" id="qty-modal-desc">---</h3>
+
+      <!-- Aviso de producto ya contabilizado antes en este mismo conteo -->
+      <div id="already-counted-alert" class="hidden mt-3 p-3 rounded-xl bg-sky-50 border border-sky-300 text-sky-950 text-xs flex items-start gap-2">
+        <i data-lucide="history" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5"></i>
+        <div class="leading-relaxed">
+          <p class="font-extrabold text-sky-900">Este producto ya lo habías contabilizado antes.</p>
+          <p class="mt-0.5">Registrado anteriormente: <strong id="already-counted-time">--</strong> (Cantidad previa: <strong id="already-counted-prev-qty">0</strong>).</p>
+          <p class="mt-0.5 font-semibold">Por favor verifica e ingresa de nuevo la existencia total.</p>
+        </div>
+      </div>
+
       <div id="blind-recount-alert" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
         <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
         <span><strong>Por favor vuelva a contar:</strong> La cantidad ingresada no coincide con el registro previo del almacén. Confirme nuevamente la cantidad física.</span>
       </div>
       <div class="mt-4">
-        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Cantidad Física Contada</label>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Cantidad Física Contada (Existencia Total)</label>
         <input type="number" id="input-item-qty" min="0" step="1" placeholder="0" onkeydown="if(event.key==='Enter') confirmarCantidad()" class="w-full px-4 py-3 rounded-xl border-2 border-blue-600 text-2xl font-extrabold text-center text-slate-900 focus:outline-none" />
       </div>
       <div class="mt-5 flex justify-end gap-2">
@@ -645,6 +656,13 @@
     function formatearHora(iso) {
       if (!iso) return "--:--";
       return new Date(iso).toLocaleTimeString("es-VE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+    function formatearFechaHora(iso) {
+      if (!iso) return "hora no registrada";
+      return new Date(iso).toLocaleString("es-VE", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit"
+      });
     }
     function calcularDuracion(i, f) {
       if (!i) return "--";
@@ -898,7 +916,6 @@
     function modalAbierto() {
       return ["modal-quantity", "modal-unknown", "modal-operator", "modal-password"].some(id => !document.getElementById(id).classList.contains("hidden"));
     }
-    // Evita lecturas repetidas del mismo QR y lecturas mientras hay un aviso abierto
     function escaneoCamara(txt) {
       const now = Date.now();
       if (modalAbierto()) return;
@@ -949,7 +966,7 @@
       const myKey = activeCounterNum === 1 ? "c1" : "c2";
       const code = currentScannedCode;
       const pairs = [[[myKey, "items", code], { qty, time: ahoraISO() }]];
-      if (!catalogo()[code]) pairs.unshift([["customCatalog", code], desc]); // si el otro conteo ya lo creó, no se vuelve a crear
+      if (!catalogo()[code]) pairs.unshift([["customCatalog", code], desc]);
       unknownScanHistory[code] = 0;
       document.getElementById("modal-unknown").classList.add("hidden");
       await actualizarCampos(pairs);
@@ -980,11 +997,27 @@
       document.getElementById("qty-modal-code").textContent = code;
       document.getElementById("qty-modal-desc").textContent = desc;
       document.getElementById("blind-recount-alert").classList.add("hidden");
-      const ex = session[myKey].items[code] && session[myKey].items[code].qty;
-      document.getElementById("input-item-qty").value = ex !== undefined ? ex : "";
+
+      const prevItem = session[myKey].items && session[myKey].items[code];
+      const alreadyBox = document.getElementById("already-counted-alert");
+      const qtyInput = document.getElementById("input-item-qty");
+
+      if (prevItem !== undefined) {
+        document.getElementById("already-counted-time").textContent = formatearFechaHora(prevItem.time);
+        document.getElementById("already-counted-prev-qty").textContent = prevItem.qty;
+        alreadyBox.classList.remove("hidden");
+        // Se deja vacío para obligar a ingresar de nuevo la existencia total verificada
+        qtyInput.value = "";
+      } else {
+        alreadyBox.classList.add("hidden");
+        qtyInput.value = "";
+      }
+
+      lucide.createIcons();
       document.getElementById("modal-quantity").classList.remove("hidden");
-      setTimeout(() => document.getElementById("input-item-qty").focus(), 100);
+      setTimeout(() => qtyInput.focus(), 100);
     };
+
     window.confirmarCantidad = async function () {
       const qty = parseInt(document.getElementById("input-item-qty").value, 10);
       if (isNaN(qty) || qty < 0) return alert("Ingresa una cantidad válida (0 o mayor).");
